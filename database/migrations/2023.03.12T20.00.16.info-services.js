@@ -3,9 +3,9 @@ module.exports = {
     var knex2 = require('knex')({
       client: 'mysql',
       connection: {
-        host: 'localhost',
+        host: '127.0.0.1',
         user: 'root',
-        password: '',
+        password: 'weare991010rootnortetv',
         database: 'strapi4',
       },
     })
