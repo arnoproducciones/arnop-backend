@@ -70,27 +70,27 @@ module.exports = {
             }
           })
 
-          if (searchCity.mikrotiks.length > 1) {
-            for (let i = 0; i < searchCity.mikrotiks.length; i++) {
-              const mikrotikHost = searchCity.mikrotiks[i].ip
-              const response = await mkSetClientPlanInformation(mikrotikHost, { newClientPlan, dni: service.dni, code: service.code, kick })
+          // if (searchCity.mikrotiks.length > 1) {
+          //   for (let i = 0; i < searchCity.mikrotiks.length; i++) {
+          //     const mikrotikHost = searchCity.mikrotiks[i].ip
+          //     const response = await mkSetClientPlanInformation(mikrotikHost, { newClientPlan, dni: service.dni, code: service.code, kick })
     
-              if (response.status === 'ok') {
-                processCodesSuccess.push({ code: codes[i], success: true })
-              } else {
-                processCodesWithErrors.push({ code: codes[i], error: response.message })
-              }
-            }
-          } else {
-            const mikrotikHost = searchCity.mikrotiks[0].ip
-            const response = await mkSetClientPlanInformation(mikrotikHost, { newClientPlan, dni: service.dni, code: service.code, kick })
+          //     if (response.status === 'ok') {
+          //       processCodesSuccess.push({ code: codes[i], success: true })
+          //     } else {
+          //       processCodesWithErrors.push({ code: codes[i], error: response.message })
+          //     }
+          //   }
+          // } else {
+          //   const mikrotikHost = searchCity.mikrotiks[0].ip
+          //   const response = await mkSetClientPlanInformation(mikrotikHost, { newClientPlan, dni: service.dni, code: service.code, kick })
   
-            if (response.status === 'ok') {
-              processCodesSuccess.push({ code: codes[i], success: true })
-            } else {
-              processCodesWithErrors.push({ code: codes[i], error: response.message })
-            }
-          }
+          //   if (response.status === 'ok') {
+          //     processCodesSuccess.push({ code: codes[i], success: true })
+          //   } else {
+          //     processCodesWithErrors.push({ code: codes[i], error: response.message })
+          //   }
+          // }
         }
       })
       updateBillingPeriod({

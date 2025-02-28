@@ -5,7 +5,7 @@ module.exports = {
       connection: {
         host: 'localhost',
         user: 'root',
-        password: '',
+        password: 'weare991010rootnortetv',
         database: 'strapi4',
       },
     })
