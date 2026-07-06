@@ -1,15 +1,29 @@
 function sanitizeString(str) {
-  const res1 = str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (!str) return "";
+  const res1 = String(str).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const res2 = res1.replace(/[^a-z0-9áéíóúñü \.\n@ñ,_-]/gim, "");
   return res2;
 }
-module.exports.simpleTelegramCreate = async function (input, telegrambot) {
+
+// 🔒 Switch global para activar/desactivar Telegram
+const TG_ENABLED =
+  String(process.env.TG_ENABLED ?? "true").toLowerCase() === "true";
+
+// Helpers seguros
+const safe = (v, fb = "N/A") =>
+  v === null || v === undefined || v === "" ? fb : v;
+
+const safeName = (obj, fb = "N/A") => safe(obj?.name, fb);
+const safeUser = (obj, fb = "N/A") => safe(obj?.username, fb);
+const safeVal = (v, fb = "N/A") => safe(v, fb);
+
+async function send(bot, chatid, message) {
+  if (!TG_ENABLED) return true;
+  if (!bot || !chatid) return true;
+
   const fetch = require("node-fetch");
-  require("dotenv").config();
+
   try {
-    const bot = telegrambot.token;
-    const chatid = telegrambot.log;
-    var message = `CREADO\n${input.code}\n${input.name}\n${input.dni}\n${input.address}\n${input.neighborhood.name}\n${input.phone}\n${input.city.name}\n${input.plan.name}\n${input.wifi_ssid}\n${input.wifi_password}\n${input.operator.username}\n${input.createdAt}`;
     const req =
       "https://api.telegram.org/bot" +
       bot +
@@ -17,215 +31,199 @@ module.exports.simpleTelegramCreate = async function (input, telegrambot) {
       chatid +
       "&text=" +
       encodeURIComponent(sanitizeString(message));
-    fetch(req)
-      .then(function (response) {
-        return true;
-      })
-      .catch(function (err) {
-        console.log(err);
-      });
-  } catch (error) {
-    console.log(error);
+
+    await fetch(req);
+  } catch (err) {
+    console.log("Telegram error:", err.message);
   }
+}
+
+/* =========================
+   CREAR CLIENTE
+========================= */
+module.exports.simpleTelegramCreate = async function (input, telegrambot) {
+  if (!TG_ENABLED) return true;
+
+  const message = `CREADO
+${safeVal(input?.code)}
+${safeVal(input?.name)}
+${safeVal(input?.dni)}
+${safeVal(input?.address)}
+${safeName(input?.neighborhood)}
+${safeVal(input?.phone)}
+${safeName(input?.city)}
+${safeName(input?.plan)}
+${safeVal(input?.wifi_ssid)}
+${safeVal(input?.wifi_password)}
+${safeUser(input?.operator)}
+${safeVal(input?.createdAt)}`;
+
+  await send(telegrambot?.token, telegrambot?.log, message);
 };
+
+/* =========================
+   SOLICITUD ACTIVACIÓN
+========================= */
 module.exports.simpleTelegramCreateRequest = async function (
   input,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.binnacle;
-  var message = `SOLICITUD DE ACTIVACION\n${input.client.code}\n${input.client.name}\n${input.client.dni}\n${input.client.address}\n${input.client.neighborhood.name}\n${input.client.phone}\n${input.city.name}\n${input.client.wifi_ssid}\n${input.client.wifi_password}\n${input.client.mac_address}\nNAP-ONU: ${input.client.nap_onu_address}\nPOTENCIA: ${input.client.opticalPower}\n${input.operator.username}\n${input.createdAt}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .catch(function (err) {
-      console.log(err);
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `SOLICITUD DE ACTIVACION
+${safeVal(input?.client?.code)}
+${safeVal(input?.client?.name)}
+${safeVal(input?.client?.dni)}
+${safeVal(input?.client?.address)}
+${safeName(input?.client?.neighborhood)}
+${safeVal(input?.client?.phone)}
+${safeName(input?.city)}
+${safeVal(input?.client?.wifi_ssid)}
+${safeVal(input?.client?.wifi_password)}
+${safeVal(input?.client?.mac_address)}
+NAP-ONU: ${safeVal(input?.client?.nap_onu_address)}
+POTENCIA: ${safeVal(input?.client?.opticalPower)}
+${safeUser(input?.operator)}
+${safeVal(input?.createdAt)}`;
+
+  await send(telegrambot?.token, telegrambot?.binnacle, message);
 };
+
+/* =========================
+   APROBADO (ADMINCREATE)
+========================= */
 module.exports.simpleTelegramAdminCreate = async function (
   client,
   telegrambot,
   operator
 ) {
-  const fetch = require("node-fetch");
-  const bot = telegrambot.token;
-  const chatid = telegrambot.binnacle;
-  var message = `APROBADO\n${client.code}\n${client.name}\n${client.dni}\n${client.address}\n${client.neighborhood.name}\n${client.phone}\n${client.city.name}\n${client.plan.name}\n${client.wifi_ssid}\n${client.wifi_password}\n${client.mac_address}\nNAP-ONU: ${client.nap_onu_address}\nPOTENCIA: ${client.opticalPower}\n${operator}\n${client.createdAt}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .catch(function (err) {
-      console.log(err);
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `APROBADO
+${safeVal(client?.code)}
+${safeVal(client?.name)}
+${safeVal(client?.dni)}
+${safeVal(client?.address)}
+${safeName(client?.neighborhood)}
+${safeVal(client?.phone)}
+${safeName(client?.city)}
+${safeName(client?.plan)}
+${safeVal(client?.wifi_ssid)}
+${safeVal(client?.wifi_password)}
+${safeVal(client?.mac_address)}
+NAP-ONU: ${safeVal(client?.nap_onu_address)}
+POTENCIA: ${safeVal(client?.opticalPower)}
+${safeVal(operator)}
+${safeVal(client?.createdAt)}`;
+
+  await send(telegrambot?.token, telegrambot?.binnacle, message);
 };
+
+/* =========================
+   ACTUALIZAR CLIENTE
+========================= */
 module.exports.simpleTelegramUpdate = async function (input, telegrambot) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.log;
-  var message = `ACTUALIZADO\n${input.code}\n${input.name}\n${input.dni}\n${input.address}\n${input.neighborhood.name}\n${input.phone}\n${input.city.name}\n${input.plan.name}\n${input.wifi_ssid}\n${input.wifi_password}\n${input.technology.name}\nNAP-ONU: ${input.nap_onu_address}\nPOTENCIA: ${input.opticalPower}dBm\n${input.operator.username}\n${input.createdAt}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `ACTUALIZADO
+${safeVal(input?.code)}
+${safeVal(input?.name)}
+${safeVal(input?.dni)}
+${safeVal(input?.address)}
+${safeName(input?.neighborhood)}
+${safeVal(input?.phone)}
+${safeName(input?.city)}
+${safeName(input?.plan)}
+${safeVal(input?.wifi_ssid)}
+${safeVal(input?.wifi_password)}
+${safeName(input?.technology)}
+NAP-ONU: ${safeVal(input?.nap_onu_address)}
+POTENCIA: ${safeVal(input?.opticalPower)}dBm
+${safeUser(input?.operator)}
+${safeVal(input?.createdAt)}`;
+
+  await send(telegrambot?.token, telegrambot?.log, message);
 };
+
+/* =========================
+   CAMBIO PLAN / RECONEXIÓN
+========================= */
 module.exports.simpleTelegramUpdatePlan = async function (
   input,
   operator,
   isRx,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.binnacle;
-  var line1 = "";
-  if (isRx) {
-    line1 = "RECONEXIÓN";
-  } else {
-    line1 = "CAMBIO DE PLAN";
-  }
-  const line2 = input.code;
-  const line3 = input.name;
-  const line4 = input.plan.name;
-  const line5 = operator;
-  const message = `${line1}\n${line2}\n${line3}\n${line4}\n${line5}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+  if (!TG_ENABLED) return true;
+
+  const title = isRx ? "RECONEXIÓN" : "CAMBIO DE PLAN";
+
+  const message = `${title}
+${safeVal(input?.code)}
+${safeVal(input?.name)}
+${safeName(input?.plan)}
+${safeVal(operator)}`;
+
+  await send(telegrambot?.token, telegrambot?.binnacle, message);
 };
+
+/* =========================
+   BORRAR
+========================= */
 module.exports.simpleTelegramDelete = async function (input, telegrambot) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.log;
-  const line1 = "BORRADO";
-  const line2 = input.code;
-  const line3 = input.name;
-  const line4 = input.operator.username;
-  const message = `${line1}\n${line2}\n${line3}\n${line4}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .then(function (data) {
-      console.log(data);
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `BORRADO
+${safeVal(input?.code)}
+${safeVal(input?.name)}
+${safeUser(input?.operator)}`;
+
+  await send(telegrambot?.token, telegrambot?.log, message);
 };
+
+/* =========================
+   CAMBIO CLAVE
+========================= */
 module.exports.simpleTelegramPasswordChange = async function (
   input,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.chat;
-  const line1 = "CAMBIO DE CLAVE";
-  const line2 = input.code;
-  const line3 = input.name;
-  const message = `${line1}\n${line2}\n${line3}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(sanitizeString(message));
-  fetch(req)
-    .then(function (response) {
-      return true;
-    })
-    .then(function (data) {
-      console.log(data);
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `CAMBIO DE CLAVE
+${safeVal(input?.code)}
+${safeVal(input?.name)}`;
+
+  await send(telegrambot?.token, telegrambot?.chat, message);
 };
+
+/* =========================
+   NUEVO TICKET
+========================= */
 module.exports.simpleTelegramCreateTicket = async function (
   input,
   neighborhood,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.chat;
-  const line1 = "ℹ NUEVO TICKET ℹ️";
-  const line2 = input.client.code;
-  const line3 = sanitizeString(input.client.name);
-  const line4 = sanitizeString(input.client.address);
-  const line5 = sanitizeString(neighborhood);
-  const line6 = sanitizeString(input.client.phone);
-  const line7 = sanitizeString(input.tickettype.name);
-  const line8 = sanitizeString(input.details);
-  const line9 = sanitizeString(input.assiganted.username);
-  const message = `${line1}\n${line2}\n${line3}\n${line4}\n${line5}\n${line6}\n${line7}\n\n${line8}\nInforma: ${line9}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(message);
-  fetch(req)
-    .then(function (res) {
-      console.log(res)
-      return true;
-    })
-    .catch(function (err) {
-      console.log("Booo", err);
-    });
+  if (!TG_ENABLED) return true;
+
+  const message = `ℹ NUEVO TICKET ℹ️
+${safeVal(input?.client?.code)}
+${safeVal(input?.client?.name)}
+${safeVal(input?.client?.address)}
+${safeVal(neighborhood)}
+${safeVal(input?.client?.phone)}
+${safeName(input?.tickettype)}
+
+${safeVal(input?.details)}
+Informa: ${safeUser(input?.assiganted)}`;
+
+  await send(telegrambot?.token, telegrambot?.chat, message);
 };
+
+/* =========================
+   AVANCE / CIERRE TICKET
+========================= */
 module.exports.simpleTelegramCreateTicketAdvance = async function (
   input,
   client,
@@ -233,72 +231,43 @@ module.exports.simpleTelegramCreateTicketAdvance = async function (
   assiganted,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.chat;
-  let line1 = "";
-  if (!input.ticket.active) {
-    line1 = "✅ CIERRE DE TICKET ✅";
-  } else {
-    line1 = "AVANCE DE TICKET";
-  }
-  const line2 = sanitizeString(client.name);
-  const line3 = sanitizeString(tickettype.name);
-  const line4 = sanitizeString(input.details);
-  let line5 = "";
-  if (!input.ticket.active) {
-    line5 = "CASO CERRADO";
-  } else {
-    line5 = "CASO ACTIVO";
-  }
-  const line6 = sanitizeString(assiganted);
-  const message = `${line1}\n${line2}\n${line3}\n${line4}\n\n${line5}\n${line6}`;
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(message);
-  await fetch(req)
-    .then(function (_) {
-      return true;
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+  if (!TG_ENABLED) return true;
+
+  const title = input?.ticket?.active
+    ? "AVANCE DE TICKET"
+    : "✅ CIERRE DE TICKET ✅";
+
+  const state = input?.ticket?.active ? "CASO ACTIVO" : "CASO CERRADO";
+
+  const message = `${title}
+${safeVal(client?.name)}
+${safeName(tickettype)}
+${safeVal(input?.details)}
+
+${state}
+${safeVal(assiganted)}`;
+
+  await send(telegrambot?.token, telegrambot?.chat, message);
 };
+
+/* =========================
+   LISTA TICKETS ACTIVOS
+========================= */
 module.exports.simpleTelegramSendActiveTicketList = async function (
   ticketlist,
   telegrambot
 ) {
-  const fetch = require("node-fetch");
-  require("dotenv").config();
-  const bot = telegrambot.token;
-  const chatid = telegrambot.chat;
-  let message = "✴️ TICKETS ACTIVOS RESTANTES ✴️";
-  ticketlist.forEach((ticket) => {
-    if (ticket.active) {
-      message += `➡️ ${sanitizeString(
-        ticket.client.code
-      )} - ${sanitizeString(ticket.client.name)} - ${sanitizeString(
-        ticket.tickettype.name
-      )}\n\n`;
+  if (!TG_ENABLED) return true;
+
+  let message = "✴️ TICKETS ACTIVOS RESTANTES ✴️\n\n";
+
+  ticketlist?.forEach((ticket) => {
+    if (ticket?.active) {
+      message += `➡️ ${safeVal(ticket?.client?.code)} - ${safeVal(
+        ticket?.client?.name
+      )} - ${safeName(ticket?.tickettype)}\n\n`;
     }
   });
-  const req =
-    "https://api.telegram.org/bot" +
-    bot +
-    "/sendMessage?chat_id=" +
-    chatid +
-    "&text=" +
-    encodeURIComponent(message);
-  await fetch(req)
-    .then(function (_) {
-      return true;
-    })
-    .catch(function () {
-      console.log("Booo");
-    });
+
+  await send(telegrambot?.token, telegrambot?.chat, message);
 };

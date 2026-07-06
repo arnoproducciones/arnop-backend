@@ -55,6 +55,13 @@
       "relation": "oneToOne",
       "target": "api::service.service",
       "mappedBy": "tvspec"
+    },
+    "technologytv": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::technologytv.technologytv",
+      "inversedBy": "tvspecs"
     }
   }
 }
+

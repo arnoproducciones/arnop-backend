@@ -57,5 +57,9 @@
       "target": "api::service.service",
       "mappedBy": "naps"
     }
+    ,
+  "potencia": {
+    "type": "string"
+  }
   }
 }

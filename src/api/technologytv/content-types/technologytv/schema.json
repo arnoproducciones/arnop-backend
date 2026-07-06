@@ -1,0 +1,30 @@
+{
+  "kind": "collectionType",
+  "collectionName": "technologytvs",
+  "info": {
+    "singularName": "technologytv",
+    "pluralName": "technologytvs",
+    "displayName": "Technology TV",
+    "description": "Tipos de tecnología usados por servicios de televisión"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "description": {
+      "type": "text"
+    },
+    "tvspecs": {
+      "type": "relation",
+      "relation": "oneToMany",
+      "target": "api::tvspec.tvspec",
+      "mappedBy": "technologytv"
+    }
+  }
+}
+

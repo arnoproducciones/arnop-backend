@@ -210,6 +210,9 @@
       "relation": "oneToMany",
       "target": "api::pppoe-event.pppoe-event",
       "mappedBy": "client"
+    },
+    "tv_ftth": {
+      "type": "boolean"
     }
   }
 }

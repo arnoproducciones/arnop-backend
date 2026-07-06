@@ -1,10 +1,33 @@
 /* eslint-disable no-undef */
 const APIARNOP = require("./mkConnection").APIARNOP;
+
+/**
+ * safeWrite: evita que node-routeros reviente cuando RouterOS responde "!empty"
+ * u "unknown reply", devolviendo [] como resultado normal.
+ */
+async function safeWrite(conn, cmd, args = []) {
+  try {
+    const res = await conn.write(cmd, args);
+    return Array.isArray(res) ? res : [];
+  } catch (err) {
+    const msg = String(err?.message || err || "");
+
+    // RouterOS API: query sin resultados => "!empty"
+    // node-routeros a veces lo arroja como "UNKNOWNREPLY" o "unknown reply"
+    if (msg.includes("!empty") || msg.includes("UNKNOWNREPLY") || msg.toLowerCase().includes("unknown reply")) {
+      return [];
+    }
+
+    // Errores reales: conexión/auth/timeout/etc.
+    throw err;
+  }
+}
+
 module.exports.mkSetClientPlanInformation = async function (
   mikrotikHost,
   input
 ) {
-  const conn = await APIARNOP(mikrotikHost)
+  const conn = await APIARNOP(mikrotikHost);
   try {
     await conn.connect();
     if (input.model === 1) {
@@ -51,10 +74,12 @@ module.exports.mkSetClientPlanInformation = async function (
     }
   } catch (error) {
     console.log(error);
+    try { conn.close(); } catch (e) {}
   }
 };
+
 module.exports.mkGetMikrotikInfo = async function (mikrotikHost) {
-  const conn = await APIARNOP(mikrotikHost)
+  const conn = await APIARNOP(mikrotikHost);
   await conn.connect();
   try {
     var com1 = await conn.write("/system/identity/print").catch((error) => {
@@ -82,136 +107,88 @@ module.exports.mkGetMikrotikInfo = async function (mikrotikHost) {
     send.platform = res.platform;
     return send;
   } catch (error) {
-    conn.close();
+    try { conn.close(); } catch (e) {}
     return error;
   }
 };
-module.exports.mkClientStatus = async function (
-  mikrotikHost,
-  code,
-  dni,
-  model
-) {
-  /* VAR INIT */
-  let client = {
-    exists: null,
-    online: null,
+
+module.exports.mkClientStatus = async function (mikrotikHost, code, dni, model) {
+  const client = {
+    exists: false,
+    online: false,
     mikrotik: null,
     address: null,
     uptime: null,
     lastCallerId: null,
     mac_address: null,
-    offlineTime: null,
+    offlineTime: '1970-01-01 00:00:00',
     disconnectReason: null,
     download: null,
     upload: null,
+    service: null
   };
-  /* Mikrotik connection init */
-  const conn = await APIARNOP(mikrotikHost)
 
-  await conn.connect();
+  const conn = await APIARNOP(mikrotikHost);
 
   try {
-    /* Get Current mikrotik identity */
-    var identity = await conn.write("/system/identity/print").catch((error) => {
-      conn.close();
-      return error;
-    });
-    client.mikrotik = identity[0].name;
+    await conn.connect();
 
-    if (model === 1) {
-      var getSecret = await conn
-        .write("/ppp/secret/print", ["?=name=" + code])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      var getActiveConnection = await conn
-        .write("/ppp/active/print", ["?=name=" + code])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      var getInterfaceConnection = await conn
-        .write("/interface/print", ["?=name=<pppoe-" + code + ">"])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      var getInterfacePppoeConnection = await conn
-        .write("/interface/pppoe-server/print", ["?=name=<pppoe-" + code + ">"])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-    } else {
-      // eslint-disable-next-line no-redeclare
-      var getSecret = await conn
-        .write("/ppp/secret/print", ["?=name=" + dni])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      var getActiveConnection = await conn
-        .write("/ppp/active/print", ["?=name=" + dni])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      // eslint-disable-next-line no-redeclare
-      var getInterfaceConnection = await conn
-        .write("/interface/print", ["?=name=<pppoe-" + dni + ">"])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-      var getInterfacePppoeConnection = await conn
-        .write("/interface/pppoe-server/print", ["?=name=<pppoe-" + code + ">"])
-        .catch((error) => {
-          conn.close();
-          return error;
-        });
-    }
-    if (getSecret.length > 0) {
-      client.exists = true;
-    } else {
-      client.exists = false;
-    }
+    // identity
+    const identity = await safeWrite(conn, "/system/identity/print");
+    if (identity.length > 0) client.mikrotik = identity[0].name;
 
-    if (getActiveConnection.length > 0 && getInterfaceConnection.length > 0) {
-      client.online = true;
-    } else {
-      client.online = false;
-    }
+    const username = (model === 1) ? code : dni;
+
+    const getSecret = await safeWrite(conn, "/ppp/secret/print", ["?=name=" + username]);
+    const getActiveConnection = await safeWrite(conn, "/ppp/active/print", ["?=name=" + username]);
+
+    // Estas dos queries pueden venir vacías aunque el usuario esté online (según RouterOS/Wispro).
+    // Por eso NO se usan para determinar online; solo para enriquecer tráfico/service si existen.
+    const getInterfaceConnection = await safeWrite(conn, "/interface/print", ["?=name=<pppoe-" + username + ">"]);
+    const getInterfacePppoeConnection = await safeWrite(
+      conn,
+      "/interface/pppoe-server/print",
+      ["?=name=<pppoe-" + username + ">"]
+    );
+
+    client.exists = getSecret.length > 0;
+
+    // ✅ ONLINE real: aparece en /ppp/active
+    client.online = (getActiveConnection.length > 0);
 
     if (client.exists) {
       if (client.online) {
-        client.download = getInterfaceConnection[0]["tx-byte"];
-        client.upload = getInterfaceConnection[0]["rx-byte"];
-        client.service = getInterfacePppoeConnection[0]["service"];
-        client.address = getActiveConnection[0]["address"];
-        client.mac_address = getActiveConnection[0]["caller-id"];
-        client.uptime = getActiveConnection[0].uptime;
+        // ✅ CLAVE para Wispro: address siempre desde /ppp/active
+        client.address = getActiveConnection?.[0]?.["address"] ?? null;
+        client.mac_address = getActiveConnection?.[0]?.["caller-id"] ?? null;
+        client.uptime = getActiveConnection?.[0]?.["uptime"] ?? null;
+
+        // tráfico solo si existe la interfaz (si viene vacío, no rompe)
+        client.download = getInterfaceConnection?.[0]?.["tx-byte"] ?? null;
+        client.upload = getInterfaceConnection?.[0]?.["rx-byte"] ?? null;
+
+        client.service = getInterfacePppoeConnection?.[0]?.["service"] ?? null;
       } else {
-        client.offlineTime = getSecret[0]["last-logged-out"];
-        client.disconnectReason = getSecret[0]["last-disconnect-reason"];
-        client.lastCallerId = getSecret[0]["last-caller-id"];
+        // Existe pero está fuera de línea
+        client.offlineTime = getSecret?.[0]?.["last-logged-out"] ?? '1970-01-01 00:00:00';
+        client.disconnectReason = getSecret?.[0]?.["last-disconnect-reason"] ?? null;
+        client.lastCallerId = getSecret?.[0]?.["last-caller-id"] ?? null;
       }
-    } else {
-      client.exists = false;
     }
+
     conn.close();
     return client;
   } catch (error) {
-    console.log(error);
-    conn.close();
+    try { conn.close(); } catch (e) {}
+    return { ...client, exists: null, online: null, error: true };
   }
 };
+
 module.exports.mkActiveClientCount = async function (cityIpArray) {
   if (cityIpArray.length > 1) {
     const cityActiveClients = [];
     for (let i = 0; i < cityIpArray.length; i++) {
-      const conn = await APIARNOP(mikrotikHost)
+      const conn = await APIARNOP(mikrotikHost); // (dejo tu lógica tal cual; ojo: mikrotikHost no está definido aquí)
       await conn.connect();
       const result = await conn.write("/ppp/active/getall", [
         "=.proplist=name",
@@ -235,9 +212,10 @@ module.exports.mkActiveClientCount = async function (cityIpArray) {
     return result2;
   }
 };
+
 module.exports.mkGetSecrets = async function (mikrotikHost) {
   try {
-    const conn = await APIARNOP(mikrotikHost)
+    const conn = await APIARNOP(mikrotikHost);
     await conn.connect();
     // eslint-disable-next-line no-unused-vars
     var com1 = await conn.write("/ppp/secret/getall", [
@@ -246,13 +224,14 @@ module.exports.mkGetSecrets = async function (mikrotikHost) {
     conn.close();
     return com1;
   } catch (error) {
-    conn.close();
+    try { conn.close(); } catch (e) {}
     return error;
   }
 };
+
 module.exports.mkGetComment = async function (mikrotikHost, dni, code, model) {
   try {
-    const conn = await APIARNOP(mikrotikHost)
+    const conn = await APIARNOP(mikrotikHost);
     await conn.connect();
     if (model === 1) {
       // eslint-disable-next-line no-unused-vars
@@ -270,10 +249,11 @@ module.exports.mkGetComment = async function (mikrotikHost, dni, code, model) {
     conn.close();
     return com1[0];
   } catch (error) {
-    conn.close();
+    try { conn.close(); } catch (e) {}
     return error;
   }
 };
+
 module.exports.mkSetComment = async function (
   mikrotikHost,
   dni,
@@ -281,7 +261,7 @@ module.exports.mkSetComment = async function (
   model,
   comment
 ) {
-  const conn = await APIARNOP(mikrotikHost)
+  const conn = await APIARNOP(mikrotikHost);
   await conn.connect();
   if (
     comment !== "" &&
@@ -303,7 +283,7 @@ module.exports.mkSetComment = async function (
             return false;
           });
       } catch (error) {
-        conn.close();
+        try { conn.close(); } catch (e) {}
         return error;
       }
     } else {
@@ -320,7 +300,7 @@ module.exports.mkSetComment = async function (
             return false;
           });
       } catch (error) {
-        conn.close();
+        try { conn.close(); } catch (e) {}
         return error;
       }
     }
@@ -335,8 +315,9 @@ module.exports.mkSetComment = async function (
     return true;
   }
 };
+
 module.exports.mkDxClient = async function (input) {
-  const conn = await APIARNOP(mikrotikHost)
+  const conn = await APIARNOP(mikrotikHost); // (dejo tu lógica tal cual; ojo: mikrotikHost no está definido aquí)
   try {
     await conn.connect();
     if (input.model === 1) {
@@ -387,8 +368,54 @@ module.exports.mkDxClient = async function (input) {
     }
   } catch (error) {
     console.log(error);
+    try { conn.close(); } catch (e) {}
   }
 };
+
+//---------------- verificacion en mora wispro mariquita-----------------
+module.exports.mkWisproContractStatus = async function (mikrotikHost, clientIp) {
+  const conn = await APIARNOP(mikrotikHost);
+
+  const result = {
+    ip: clientIp || null,
+    status: "SIN_IP", // ACTIVO | CORTADO | NO_ENCONTRADO | SIN_IP | ERROR
+    lists: [],
+    plan: null,
+  };
+
+  if (!clientIp) return result;
+
+  try {
+    await conn.connect();
+
+    const rows = await safeWrite(conn, "/ip/firewall/address-list/print", [
+      "=.proplist=list,address",
+      "?=address=" + clientIp,
+    ]);
+
+    const lists = (rows || []).map(r => r.list).filter(Boolean);
+    result.lists = lists;
+
+    const enabled = lists.includes("contracts_enabled");
+    const cut = lists.includes("contracts_disabled"); // ✅ mora Mariquita
+
+    // plan: lo que no sea enabled/disabled
+    const planCandidates = lists.filter(l => !["contracts_enabled", "contracts_disabled"].includes(l));
+    result.plan = planCandidates.length ? planCandidates[0] : null;
+
+    if (cut) result.status = "CORTADO";
+    else if (enabled) result.status = "ACTIVO";
+    else result.status = "NO_ENCONTRADO";
+
+    return result;
+  } catch (e) {
+    result.status = "ERROR";
+    return result;
+  } finally {
+    try { conn.close(); } catch (_) {}
+  }
+};
+
 module.exports.createComment = async function (client) {
   const newComment = `${client.code} ${client.technology.name} ${client.neighborhood.name} ${client.address} ${client.name} ${client.dni} ${client.phone} ${client.plan.name} ${client.mac_address} NAP-ONU: ${client.nap_onu_address} POTENCIA: ${client.opticalPower} ${client.wifi_ssid} ${client.wifi_password}`;
   return newComment;
